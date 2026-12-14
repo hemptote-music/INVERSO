@@ -1,0 +1,42 @@
+name: Build INVERSO
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  macos:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure (Apple Silicon + Intel)
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"
+      - name: Build
+        run: cmake --build build --config Release --target Inverso_VST3 Inverso_AU -j 4
+      - name: Sign (ad-hoc) and zip
+        run: |
+          cd build/Inverso_artefacts/Release
+          codesign --force --deep -s - VST3/INVERSO.vst3
+          codesign --force --deep -s - AU/INVERSO.component
+          mkdir -p out && cp -R VST3/INVERSO.vst3 AU/INVERSO.component out/
+          cd out && zip -r -y ../../../../INVERSO-mac.zip .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: INVERSO-mac
+          path: INVERSO-mac.zip
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake -S . -B build -G "Visual Studio 17 2022" -A x64
+      - name: Build
+        run: cmake --build build --config Release --target Inverso_VST3 -j 4
+      - name: Zip
+        shell: pwsh
+        run: Compress-Archive -Path build/Inverso_artefacts/Release/VST3/INVERSO.vst3 -DestinationPath INVERSO-windows.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: INVERSO-windows
+          path: INVERSO-windows.zip
