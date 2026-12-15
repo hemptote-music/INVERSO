@@ -127,7 +127,7 @@ InversoEditor::InversoEditor (InversoProcessor& p)
     release.slider.setTooltip ("How fast the swell comes back after the voice stops");
 
     setSize (920, 540);
-    startTimerHz (30);
+    startTimerHz (60);
     updateStatus();
 }
 
@@ -158,13 +158,41 @@ void InversoEditor::paint (juce::Graphics& g)
 {
     g.fillAll (Colours::background);
 
+    // subtle top light, breathing with the beat
+    g.setGradientFill (juce::ColourGradient (Colours::reverse.withAlpha (0.05f + 0.06f * pulse), 0.0f, 0.0f,
+                                             Colours::background.withAlpha (0.0f), 0.0f, 120.0f, false));
+    g.fillRect (getLocalBounds().removeFromTop (120));
+
     auto header = getLocalBounds().removeFromTop (56).reduced (20, 0);
-    g.setColour (Colours::text);
-    g.setFont (juce::FontOptions (26.0f, juce::Font::bold));
-    g.drawText ("INVERSO", header.removeFromLeft (140), juce::Justification::centredLeft);
+    drawLogo (g, header.removeFromLeft (170).toFloat(), 26.0f, pulse);
     g.setColour (Colours::dimText);
     g.setFont (juce::FontOptions (12.0f));
     g.drawText ("REVERSE REVERB  /  by HEMPTOTE", header.removeFromLeft (260), juce::Justification::centredLeft);
+
+    // tape reels: spin backwards while the reverse reverb is being built
+    if (! reelsArea.isEmpty())
+    {
+        const bool active = proc.isRendering();
+        auto drawReel = [&] (juce::Rectangle<float> r, float angle)
+        {
+            const auto c = r.getCentre();
+            const float rad = r.getWidth() * 0.5f;
+            g.setColour (active ? Colours::reverse : Colours::outline);
+            g.drawEllipse (r.reduced (0.5f), 1.4f);
+            g.fillEllipse (r.withSizeKeepingCentre (rad * 0.5f, rad * 0.5f));
+            for (int k = 0; k < 3; ++k)
+            {
+                const float a = angle + (float) k * juce::MathConstants<float>::twoPi / 3.0f;
+                g.drawLine (c.x + std::sin (a) * rad * 0.3f, c.y - std::cos (a) * rad * 0.3f,
+                            c.x + std::sin (a) * rad * 0.8f, c.y - std::cos (a) * rad * 0.8f, 1.4f);
+            }
+        };
+        auto ra = reelsArea.toFloat();
+        const float d = ra.getHeight();
+        drawReel (ra.removeFromLeft (d), reelAngle);
+        ra.removeFromLeft (4.0f);
+        drawReel (ra.removeFromLeft (d), reelAngle * 1.3f);
+    }
 
     // section titles over the knobs
     auto knobs = getLocalBounds().removeFromBottom (150).reduced (20, 0);
@@ -200,7 +228,12 @@ void InversoEditor::resized()
     captureButton.setBounds (header.removeFromRight (150));
 
     auto knobs = area.removeFromBottom (150).reduced (20, 0);
-    status.setBounds (area.removeFromBottom (28).reduced (20, 0));
+    {
+        auto statusRow = area.removeFromBottom (28).reduced (20, 0);
+        reelsArea = statusRow.removeFromLeft (40).withSizeKeepingCentre (40, 18);
+        statusRow.removeFromLeft (8);
+        status.setBounds (statusRow);
+    }
     waveform.setBounds (area.reduced (20, 0));
 
     knobs.removeFromTop (22);
@@ -217,8 +250,20 @@ void InversoEditor::resized()
 //==============================================================================
 void InversoEditor::timerCallback()
 {
-    waveform.tick();
+    const double t = juce::Time::getMillisecondCounterHiRes() * 0.001;
+    if (startTime == 0.0) { startTime = t; lastFrame = t; }
+    const double dt = juce::jlimit (0.0, 0.1, t - lastFrame);
+    lastFrame = t;
+    now = t - startTime;
+
+    pulse = beatPulse (proc, now);
+    if (proc.isRendering())
+        reelAngle -= (float) (dt * 9.0); // backwards
+
+    waveform.tick (now, dt);
     updateStatus();
+    repaint (0, 0, getWidth(), 60);
+    repaint (reelsArea);
 }
 
 void InversoEditor::updateStatus()
@@ -235,13 +280,13 @@ void InversoEditor::updateStatus()
             break;
         case CS::armed:
             captureButton.setButtonText ("ARMED (cancel)");
-            captureButton.setColour (juce::TextButton::buttonColourId, Colours::record.withAlpha (0.25f));
+            captureButton.setColour (juce::TextButton::buttonColourId, Colours::record.withAlpha (0.12f + 0.25f * pulse));
             captureButton.setColour (juce::TextButton::textColourOffId, Colours::record);
             break;
         case CS::recording:
         case CS::finishing:
             captureButton.setButtonText (juce::String::fromUTF8 ("\xe2\x96\xa0 STOP"));
-            captureButton.setColour (juce::TextButton::buttonColourId, Colours::record);
+            captureButton.setColour (juce::TextButton::buttonColourId, Colours::record.withAlpha (0.75f + 0.25f * pulse));
             captureButton.setColour (juce::TextButton::textColourOffId, Colours::background);
             break;
     }
@@ -258,7 +303,7 @@ void InversoEditor::updateStatus()
     else if (st == CS::recording)
         text = "Recording the channel. It plays dry while capturing.";
     else if (proc.isRendering())
-        text = "Building the reverse reverb...  " + juce::String (juce::roundToInt (proc.getRenderProgress() * 100.0f)) + " %";
+        text = "Rewinding the vocal through the reverb...  " + juce::String (juce::roundToInt (proc.getRenderProgress() * 100.0f)) + " %";
     else if (auto cap = proc.getCaptureForUI())
     {
         const double secs = cap->audio.getNumSamples() / cap->sampleRate;

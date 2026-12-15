@@ -47,6 +47,9 @@ private:
     juce::TextButton captureButton { "CAPTURE" }, clearButton { "CLEAR" }, fitButton { "FIT" };
     juce::ToggleButton followButton { "FOLLOW" };
     juce::Label status;
+    juce::Rectangle<int> reelsArea;
+    double startTime = 0.0, lastFrame = 0.0, now = 0.0;
+    float pulse = 0.0f, reelAngle = 0.0f;
 
     Knob decay, gap, damping, lowCut, highCut, width, duck, release, dry, wet;
 

@@ -134,9 +134,12 @@ void InversoProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
             if (auto t = info->getTimeInSamples())   pos = *t;
             if (auto b = info->getBpm())             bpm = *b;
             if (auto ts = info->getTimeSignature())  timeSig = ts->numerator;
+            if (auto q = info->getPpqPosition())     ppqPosition.store (*q);
         }
     }
 
+    if (bpm > 0.0)
+        hostBpm.store (bpm);
     transportPlaying.store (playing);
     playPosition.store (pos);
 
@@ -154,6 +157,9 @@ void InversoProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
             recBpm = bpm;
             recTimeSig = timeSig;
             recLengthForUI.store (0);
+            liveOrigin.store (pos);
+            liveMin.store (pos);
+            liveMax.store (pos);
             stopRequested.store (false);
             st = (int) CaptureState::recording;
         }
@@ -183,6 +189,24 @@ void InversoProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
                 recMin = juce::jmin (recMin, recOrigin + s0);
                 recMax = juce::jmax (recMax, recOrigin + s1);
                 recLengthForUI.store (recMax - recMin);
+
+                // peaks for the live waveform in the UI
+                if (livePeaks != nullptr)
+                {
+                    const float* l = recBuffer.getReadPointer (0);
+                    const float* r = recBuffer.getReadPointer (1);
+                    for (auto j = s0; j < s1; ++j)
+                    {
+                        const auto bin = (int) (j / inverso::Peaks::binSize);
+                        if (bin >= livePeakBins)
+                            break;
+                        const float v = std::abs (0.5f * (l[j] + r[j]));
+                        if (v > livePeaks[(size_t) bin].load (std::memory_order_relaxed))
+                            livePeaks[(size_t) bin].store (v, std::memory_order_relaxed);
+                    }
+                }
+                liveMin.store (recMin);
+                liveMax.store (recMax);
             }
 
             if (off + n >= capLen) // buffer full
@@ -250,6 +274,10 @@ void InversoProcessor::toggleCapture()
 
         recBuffer.setSize (2, len, false, false, false);
         recBuffer.clear();
+        livePeakBins = len / inverso::Peaks::binSize + 1;
+        livePeaks.reset (new std::atomic<float>[(size_t) livePeakBins]);
+        for (int i = 0; i < livePeakBins; ++i)
+            livePeaks[(size_t) i].store (0.0f);
         recLengthForUI.store (0);
         stopRequested.store (false);
         setError ({});
@@ -285,6 +313,17 @@ void InversoProcessor::clearCapture()
     setError ({});
 }
 
+InversoProcessor::LiveRecording InversoProcessor::getLiveRecording() const noexcept
+{
+    LiveRecording lr;
+    lr.peaks = livePeaks.get();
+    lr.numBins = livePeaks != nullptr ? livePeakBins : 0;
+    lr.origin = liveOrigin.load();
+    lr.minPos = liveMin.load();
+    lr.maxPos = liveMax.load();
+    return lr;
+}
+
 juce::int64 InversoProcessor::getRecordedLength() const noexcept
 {
     return recLengthForUI.load();
@@ -308,6 +347,7 @@ void InversoProcessor::timerCallback()
             jobRecSampleRate = currentSampleRate.load();
             jobRecBpm = recBpm;
             jobRecTimeSig = recTimeSig;
+            processingCapture.store (true);
         }
         else
         {
@@ -417,6 +457,7 @@ void InversoProcessor::run()
             }
 
             installCapture (cap);
+            processingCapture.store (false);
             doRender = true;
         }
         else if (loadFile != juce::File())

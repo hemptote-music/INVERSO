@@ -43,6 +43,15 @@ static float vocalAt (juce::int64 t, int ch)
 
 static void pump (int ms) { juce::MessageManager::getInstance()->runDispatchLoopUntil (ms); }
 
+static void snap (juce::Component& c, const juce::String& name)
+{
+    auto img = c.createComponentSnapshot (c.getLocalBounds(), true, 1.0f);
+    juce::File png ("/home/claude/INVERSO/build/ui-" + name + ".png");
+    png.deleteFile();
+    juce::FileOutputStream os (png);
+    juce::PNGImageFormat().writeImageToStream (img, os);
+}
+
 static void play (InversoProcessor& p, FakePlayHead& ph, double from, double to, juce::AudioBuffer<float>* record = nullptr)
 {
     ph.playing = true;
@@ -110,10 +119,17 @@ int main()
         proc.apvts.getParameter ("wet")->setValueNotifyingHost (proc.apvts.getParameter ("wet")->convertTo0to1 (1.0f));
         pump (400); // let the parameter-change render request expire (no capture yet)
 
+        std::unique_ptr<juce::AudioProcessorEditor> ed (proc.createEditor());
+        pump (200);
+        snap (*ed, "1-empty");
+
         proc.toggleCapture();
         CHECK (proc.getCaptureState() == InversoProcessor::CaptureState::armed, "armed after CAPTURE");
 
-        play (proc, ph, 4.0, 10.0);
+        play (proc, ph, 4.0, 8.0);
+        pump (120);
+        snap (*ed, "2-recording");
+        play (proc, ph, 8.0, 10.0);
         CHECK (proc.getCaptureState() == InversoProcessor::CaptureState::recording, "recording while the host plays");
         stop (proc, ph);
         CHECK (waitForRender (proc, 20000), "render finished after the transport stopped");
@@ -150,18 +166,28 @@ int main()
         stop (proc, ph);
         waitForRender (proc, 20000);
 
-        // editor screenshot
+        // playing: particles + beat pulse
+        play (proc, ph, 4.0, 6.1);
+        pump (900);
+        snap (*ed, "3-playing");
+
+        // rewind animation while re-rendering with a long decay
+        proc.apvts.getParameter ("decay")->setValueNotifyingHost (1.0f);
+        bool sawRender = false;
+        for (int i = 0; i < 200 && ! sawRender; ++i)
         {
-            std::unique_ptr<juce::AudioProcessorEditor> ed (proc.createEditor());
-            ph.time = (juce::int64) (6.3 * sr);
-            pump (300);
-            auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, 2.0f);
-            juce::File png ("/home/claude/INVERSO/build/editor.png");
-            png.deleteFile();
-            juce::FileOutputStream os (png);
-            juce::PNGImageFormat().writeImageToStream (img, os);
-            CHECK (png.getSize() > 0, "editor snapshot written");
+            pump (15);
+            if (proc.isRendering() && proc.getRenderProgress() > 0.3f)
+            {
+                pump (40);
+                snap (*ed, "4-rewinding");
+                sawRender = true;
+            }
         }
+        CHECK (sawRender, "rewind animation captured");
+        waitForRender (proc, 20000);
+        stop (proc, ph);
+        ed.reset();
 
         proc.getStateInformation (saved);
     }

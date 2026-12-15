@@ -57,6 +57,20 @@ public:
     juce::int64 getRecordedLength() const noexcept;
     juce::String getLastError() const;
 
+    double getPpqPosition() const noexcept       { return ppqPosition.load(); }
+    double getBpm() const noexcept               { return hostBpm.load(); }
+
+    /** Live peaks of the recording in progress (message thread only).
+        Bin i covers timeline samples [origin + i*binSize, origin + (i+1)*binSize). */
+    struct LiveRecording
+    {
+        const std::atomic<float>* peaks = nullptr;
+        int numBins = 0;
+        juce::int64 origin = 0, minPos = 0, maxPos = 0;
+    };
+    LiveRecording getLiveRecording() const noexcept;
+    bool isProcessingCapture() const noexcept    { return processingCapture.load(); }
+
     std::shared_ptr<const inverso::Capture> getCaptureForUI() const;
     std::shared_ptr<const inverso::Render>  getRenderForUI() const;
 
@@ -90,6 +104,11 @@ private:
     double recBpm = 0.0;
     int recTimeSig = 4;
     std::atomic<juce::int64> recLengthForUI { 0 };
+    std::unique_ptr<std::atomic<float>[]> livePeaks;
+    int livePeakBins = 0;
+    std::atomic<juce::int64> liveOrigin { 0 }, liveMin { 0 }, liveMax { 0 };
+    std::atomic<bool> processingCapture { false };
+    std::atomic<double> ppqPosition { 0.0 }, hostBpm { 120.0 };
 
     // playback (audio thread reads under try-lock)
     juce::SpinLock renderLock;
