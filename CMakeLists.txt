@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.22)
 
 # must be set before project()
-set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "Minimum macOS version")
+set(CMAKE_OSX_DEPLOYMENT_TARGET "10.13" CACHE STRING "Minimum macOS version")
 
 project(INVERSO VERSION 0.1.0 LANGUAGES C CXX)
 
