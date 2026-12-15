@@ -98,13 +98,18 @@ InversoEditor::InversoEditor (InversoProcessor& p)
     addAndMakeVisible (clearButton);
 
     fitButton.setColour (juce::TextButton::buttonColourId, Colours::panel);
-    fitButton.setTooltip ("Zoom to the whole capture (or double-click the waveform)");
+    fitButton.setTooltip ("Show everything. On the waveform: wheel = zoom, drag = scroll, Option + wheel = vertical zoom, double-click = show all");
     fitButton.onClick = [this] { waveform.zoomToFit(); };
     addAndMakeVisible (fitButton);
 
     followButton.setToggleState (true, juce::dontSendNotification);
     followButton.onClick = [this] { waveform.setFollowPlayhead (followButton.getToggleState()); };
     addAndMakeVisible (followButton);
+
+    splitButton.setToggleState (true, juce::dontSendNotification);
+    splitButton.setTooltip ("Vocal and reverse reverb in two lanes (on) or on top of each other (off)");
+    splitButton.onClick = [this] { waveform.setSplitView (splitButton.getToggleState()); };
+    addAndMakeVisible (splitButton);
 
     status.setFont (juce::FontOptions (13.0f));
     status.setColour (juce::Label::textColourId, Colours::dimText);
@@ -126,7 +131,9 @@ InversoEditor::InversoEditor (InversoProcessor& p)
     duck.slider.setTooltip ("Lowers the swell while the voice is singing, so it fills the gaps between words");
     release.slider.setTooltip ("How fast the swell comes back after the voice stops");
 
-    setSize (920, 540);
+    setResizable (true, true);
+    setResizeLimits (820, 500, 2400, 1400);
+    setSize (980, 600);
     startTimerHz (60);
     updateStatus();
 }
@@ -220,6 +227,8 @@ void InversoEditor::resized()
     auto header = area.removeFromTop (56).reduced (20, 12);
 
     followButton.setBounds (header.removeFromRight (80));
+    header.removeFromRight (8);
+    splitButton.setBounds (header.removeFromRight (64));
     header.removeFromRight (8);
     fitButton.setBounds (header.removeFromRight (56));
     header.removeFromRight (8);

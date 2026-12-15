@@ -61,7 +61,7 @@ public:
     double getBpm() const noexcept               { return hostBpm.load(); }
 
     /** Live peaks of the recording in progress (message thread only).
-        Bin i covers timeline samples [origin + i*binSize, origin + (i+1)*binSize). */
+        Bin i covers timeline samples [origin + i*liveBinSize, origin + (i+1)*liveBinSize). */
     struct LiveRecording
     {
         const std::atomic<float>* peaks = nullptr;
@@ -76,6 +76,7 @@ public:
 
     juce::AudioProcessorValueTreeState apvts;
 
+    static constexpr int liveBinSize = 32;           // resolution of the live recording waveform
     static constexpr double maxCaptureSeconds = 480.0; // 8 minutes
 
 private:

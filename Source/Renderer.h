@@ -10,11 +10,20 @@ namespace inverso
 {
 
 //==============================================================================
-/** Coarse peak summary of a buffer, used to draw waveforms quickly. */
+/** Multi-resolution waveform summary (min / max / RMS of the mono mix), used to draw quickly. */
 struct Peaks
 {
-    static constexpr int binSize = 128;
-    std::vector<float> values;   // abs max of the mono mix per bin
+    static constexpr int baseBin = 16;
+    static constexpr int numLevels = 5;      // bins of 16, 64, 256, 1024, 4096 samples
+
+    struct Level
+    {
+        int binSize = baseBin;
+        std::vector<float> mn, mx, rms;
+    };
+
+    std::vector<Level> levels;
+    float maxAbs = 0.0f;
 
     void build (const juce::AudioBuffer<float>& audio, int numSamples);
 };

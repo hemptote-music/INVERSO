@@ -2,6 +2,7 @@
 // plays back, reloads the state and draws the editor to a PNG.
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
+#include "WaveformView.h"
 #include <cstdio>
 
 struct FakePlayHead : juce::AudioPlayHead
@@ -33,10 +34,16 @@ static float vocalAt (juce::int64 t, int ch)
     for (auto& w : words)
         if (s >= w[0] && s < w[1])
         {
-            const double env = std::sin (juce::MathConstants<double>::pi * (s - w[0]) / (w[1] - w[0]));
+            const double u = (s - w[0]) / (w[1] - w[0]);
+            const double env = std::pow (std::sin (juce::MathConstants<double>::pi * u), 0.6)
+                              * (0.65 + 0.35 * std::sin (2 * juce::MathConstants<double>::pi * 7.0 * s))
+                              * (u < 0.12 ? 0.6 + 3.0 * u : 1.0);
             double v = 0;
-            for (int h = 1; h <= 6; ++h) v += std::sin (2 * juce::MathConstants<double>::pi * 220.0 * h * s) / h;
-            return (float) (0.3 * env * v) * (ch == 0 ? 1.0f : 0.98f);
+            const double f0 = 200.0 + 30.0 * std::sin (2 * juce::MathConstants<double>::pi * 1.3 * s);
+            for (int h = 1; h <= 8; ++h) v += std::sin (2 * juce::MathConstants<double>::pi * f0 * h * s + h) / (h * 0.9);
+            const double noise = std::sin (t * 12.9898 + ch) * 43758.5453;
+            v += (u < 0.1 ? 0.9 : 0.12) * (2.0 * (noise - std::floor (noise)) - 1.0);
+            return (float) (0.22 * env * v) * (ch == 0 ? 1.0f : 0.98f);
         }
     return 0.0f;
 }
@@ -170,6 +177,25 @@ int main()
         play (proc, ph, 4.0, 6.1);
         pump (900);
         snap (*ed, "3-playing");
+
+        WaveformView* wv = nullptr;
+        for (auto* c : ed->getChildren())
+            if (auto* w2 = dynamic_cast<WaveformView*> (c)) wv = w2;
+        CHECK (wv != nullptr, "found the waveform view");
+        if (wv != nullptr)
+        {
+            wv->setHover (300.0f);
+            pump (100);
+            snap (*ed, "5-hover");
+            wv->setVisibleRange (5.55 * sr, 60.0);   // one word, close
+            pump (100);
+            snap (*ed, "6-zoom");
+            wv->setVisibleRange (5.70 * sr, 0.2);    // single samples
+            wv->setHover (-1.0f);
+            pump (100);
+            snap (*ed, "7-samples");
+            wv->zoomToFit();
+        }
 
         // rewind animation while re-rendering with a long decay
         proc.apvts.getParameter ("decay")->setValueNotifyingHost (1.0f);

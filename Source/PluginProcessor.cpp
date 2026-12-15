@@ -197,7 +197,7 @@ void InversoProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
                     const float* r = recBuffer.getReadPointer (1);
                     for (auto j = s0; j < s1; ++j)
                     {
-                        const auto bin = (int) (j / inverso::Peaks::binSize);
+                        const auto bin = (int) (j / liveBinSize);
                         if (bin >= livePeakBins)
                             break;
                         const float v = std::abs (0.5f * (l[j] + r[j]));
@@ -274,7 +274,7 @@ void InversoProcessor::toggleCapture()
 
         recBuffer.setSize (2, len, false, false, false);
         recBuffer.clear();
-        livePeakBins = len / inverso::Peaks::binSize + 1;
+        livePeakBins = len / liveBinSize + 1;
         livePeaks.reset (new std::atomic<float>[(size_t) livePeakBins]);
         for (int i = 0; i < livePeakBins; ++i)
             livePeaks[(size_t) i].store (0.0f);

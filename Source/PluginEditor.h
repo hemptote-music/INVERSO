@@ -45,7 +45,7 @@ private:
     juce::TooltipWindow tooltips { this, 600 };
     WaveformView waveform;
     juce::TextButton captureButton { "CAPTURE" }, clearButton { "CLEAR" }, fitButton { "FIT" };
-    juce::ToggleButton followButton { "FOLLOW" };
+    juce::ToggleButton followButton { "FOLLOW" }, splitButton { "SPLIT" };
     juce::Label status;
     juce::Rectangle<int> reelsArea;
     double startTime = 0.0, lastFrame = 0.0, now = 0.0;

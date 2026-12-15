@@ -8,26 +8,73 @@ namespace inverso
 //==============================================================================
 void Peaks::build (const juce::AudioBuffer<float>& audio, int numSamples)
 {
-    const int numBins = (numSamples + binSize - 1) / binSize;
-    values.assign ((size_t) juce::jmax (0, numBins), 0.0f);
+    levels.clear();
+    maxAbs = 0.0f;
 
     const int numCh = audio.getNumChannels();
-    if (numCh == 0)
+    if (numCh == 0 || numSamples <= 0)
         return;
 
     const float* l = audio.getReadPointer (0);
     const float* r = audio.getReadPointer (juce::jmin (1, numCh - 1));
 
+    Level base;
+    base.binSize = baseBin;
+    const int numBins = (numSamples + baseBin - 1) / baseBin;
+    base.mn.resize ((size_t) numBins);
+    base.mx.resize ((size_t) numBins);
+    base.rms.resize ((size_t) numBins);
+
     for (int b = 0; b < numBins; ++b)
     {
-        const int s0 = b * binSize;
-        const int s1 = juce::jmin (numSamples, s0 + binSize);
-        float m = 0.0f;
+        const int s0 = b * baseBin;
+        const int s1 = juce::jmin (numSamples, s0 + baseBin);
+        float mn = 0.0f, mx = 0.0f;
+        double sq = 0.0;
 
         for (int i = s0; i < s1; ++i)
-            m = juce::jmax (m, std::abs (0.5f * (l[i] + r[i])));
+        {
+            const float v = 0.5f * (l[i] + r[i]);
+            mn = juce::jmin (mn, v);
+            mx = juce::jmax (mx, v);
+            sq += (double) v * v;
+        }
 
-        values[(size_t) b] = m;
+        base.mn[(size_t) b] = mn;
+        base.mx[(size_t) b] = mx;
+        base.rms[(size_t) b] = (float) std::sqrt (sq / juce::jmax (1, s1 - s0));
+        maxAbs = juce::jmax (maxAbs, juce::jmax (-mn, mx));
+    }
+
+    levels.push_back (std::move (base));
+
+    for (int lv = 1; lv < numLevels; ++lv)
+    {
+        const Level& prev = levels.back();
+        Level next;
+        next.binSize = prev.binSize * 4;
+        const int n = ((int) prev.mn.size() + 3) / 4;
+        next.mn.resize ((size_t) n);
+        next.mx.resize ((size_t) n);
+        next.rms.resize ((size_t) n);
+
+        for (int b = 0; b < n; ++b)
+        {
+            float mn = 0.0f, mx = 0.0f;
+            double sq = 0.0;
+            int count = 0;
+            for (int k = b * 4; k < juce::jmin ((int) prev.mn.size(), b * 4 + 4); ++k, ++count)
+            {
+                mn = juce::jmin (mn, prev.mn[(size_t) k]);
+                mx = juce::jmax (mx, prev.mx[(size_t) k]);
+                sq += (double) prev.rms[(size_t) k] * prev.rms[(size_t) k];
+            }
+            next.mn[(size_t) b] = mn;
+            next.mx[(size_t) b] = mx;
+            next.rms[(size_t) b] = (float) std::sqrt (sq / juce::jmax (1, count));
+        }
+
+        levels.push_back (std::move (next));
     }
 }
 
